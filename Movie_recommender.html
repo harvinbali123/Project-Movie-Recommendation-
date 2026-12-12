@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CineMatch - Movie Review &amp; Recommendation System</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--tx:#1b1f2a;--mu:#667085;--ac:#5b4bdb;--bd:#e3e6ee;--ok:#18864b;--bad:#c0392b}
+@media(prefers-color-scheme:dark){:root{--bg:#12141b;--card:#1b1e28;--tx:#eceef4;--mu:#9aa3b5;--ac:#8b7dff;--bd:#2c3140;--ok:#46c37b;--bad:#ff7a6b}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--tx);line-height:1.5}
+header{padding:24px 16px 8px;max-width:960px;margin:auto}h1{margin:0;font-size:26px}.mu{color:var(--mu)}
+main{max-width:960px;margin:auto;padding:8px 16px 40px}
+nav{display:flex;gap:8px;margin:12px 0}nav button{flex:1}
+button,select,input,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:8px 12px}
+button{cursor:pointer}button.on,button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin:12px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{padding:5px 11px;font-size:14px;border-radius:99px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.row>*{flex:1;min-width:140px}
+textarea{width:100%;min-height:90px}h3{margin:0 0 4px;font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;border:1px solid var(--bd);margin:2px 4px 2px 0}
+.pos{color:var(--ok);border-color:var(--ok)}.neg{color:var(--bad);border-color:var(--bad)}
+.bar{height:6px;background:var(--bd);border-radius:9px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--ac)}
+.hide{display:none}li{margin:4px 0}code{background:var(--bd);padding:1px 6px;border-radius:5px}
+</style></head><body>
+<header><h1>🎬 CineMatch</h1><div class="mu">Movie Review &amp; Recommendation System &middot; AI/ML mini project</div></header>
+<main>
+<nav><button id="t0" class="on">Recommend</button><button id="t1">Reviews</button><button id="t2">How it works</button></nav>
+
+<section id="p0">
+ <div class="card"><h3>1. Pick movies you like</h3><div class="mu" style="margin-bottom:8px">Select one or more. Your taste profile is built from them.</div><div class="chips" id="chips"></div></div>
+ <div class="card"><h3>2. Tune it</h3><div class="row">
+  <label>Genre filter<br><select id="g" style="width:100%"><option value="">All genres</option></select></label>
+  <label>Rating weight: <b id="wv">20</b>%<br><input type="range" id="w" min="0" max="60" value="20" style="width:100%"></label></div>
+  <div class="mu" style="margin-top:6px;font-size:13px">0% = pure content similarity. Higher = popular, well-rated movies are pushed up (hybrid score).</div></div>
+ <h3>Recommended for you</h3><div id="out" class="grid"></div>
+</section>
+
+<section id="p1" class="hide">
+ <div class="card"><h3>Write a review</h3><div class="row">
+  <select id="rm"></select><input id="rn" placeholder="Your name (optional)">
+  <select id="rs"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></div>
+  <textarea id="rt" placeholder="e.g. Absolutely loved it, the story was gripping and not boring at all!" style="margin-top:10px"></textarea>
+  <div id="live" class="mu" style="margin:6px 0">Sentiment preview appears as you type.</div>
+  <button class="pri" id="post">Analyze &amp; post review</button> <button id="clr">Clear all reviews</button></div>
+ <div class="card" id="sum"></div><div id="list"></div>
+</section>
+
+<section id="p2" class="hide">
+ <div class="card"><h3>Recommendation engine (content-based filtering)</h3><ol>
+  <li>Each movie becomes a text document: genres (counted twice) + keyword tags.</li>
+  <li><b>TF-IDF</b> turns every movie into a vector. Rare words get a higher weight: <code>idf = ln(N / df) + 1</code>.</li>
+  <li>Your selected movies are averaged into one <b>taste profile</b> vector.</li>
+  <li><b>Cosine similarity</b> measures the angle between your profile and each movie: <code>cos = (A·B) / (|A||B|)</code>.</li>
+  <li>Final rank = <code>(1 − w) × similarity + w × rating</code> where <i>w</i> is the slider (hybrid score).</li></ol></div>
+ <div class="card"><h3>Review analyzer (sentiment analysis)</h3><ol>
+  <li>Review text is cleaned and split into words.</li>
+  <li>Each word is looked up in a positive/negative <b>lexicon</b> with weights (-4 to +4).</li>
+  <li>Words like <i>very</i>, <i>extremely</i> boost the score; <i>not</i>, <i>never</i> flip it (negation handling).</li>
+  <li>Score is normalised to <code>−1 … +1</code> with <code>s / √(s² + 10)</code>, then labelled Positive / Neutral / Negative and mapped to 1-5 stars.</li></ol></div>
+ <div class="card"><h3>Movie rating shown on cards</h3><p>A <b>Bayesian average</b> mixes the built-in critic rating (as a prior worth 5 votes) with user star ratings, so one review cannot swing a movie wildly. Reviews are saved in your browser (<code>localStorage</code>).</p></div>
+</section>
+</main>
+<script>
+const M=[
+{t:"Inception",y:2010,g:["Sci-Fi","Thriller","Action"],k:"dream heist mind reality layers subconscious",r:8.8},
+{t:"The Dark Knight",y:2008,g:["Action","Crime","Thriller"],k:"vigilante villain chaos city justice hero",r:9.0},
+{t:"Interstellar",y:2014,g:["Sci-Fi","Drama","Adventure"],k:"space wormhole time family survival astronaut",r:8.7},
+{t:"The Matrix",y:1999,g:["Sci-Fi","Action"],k:"simulation reality hacker rebellion machines",r:8.7},
+{t:"Toy Story",y:1995,g:["Animation","Comedy","Family"],k:"toys friendship adventure childhood",r:8.3},
+{t:"Finding Nemo",y:2003,g:["Animation","Adventure","Family"],k:"ocean fish father journey friendship",r:8.2},
+{t:"The Shawshank Redemption",y:1994,g:["Drama","Crime"],k:"prison hope friendship escape injustice",r:9.3},
+{t:"Forrest Gump",y:1994,g:["Drama","Romance","Comedy"],k:"life history love journey simple",r:8.8},
+{t:"Titanic",y:1997,g:["Romance","Drama"],k:"ship love tragedy disaster class",r:7.9},
+{t:"The Notebook",y:2004,g:["Romance","Drama"],k:"love memory summer couple",r:7.8},
+{t:"Avengers: Endgame",y:2019,g:["Action","Sci-Fi","Adventure"],k:"superheroes time team sacrifice battle",r:8.4},
+{t:"Iron Man",y:2008,g:["Action","Sci-Fi","Adventure"],k:"superhero technology billionaire suit",r:7.9},
+{t:"Parasite",y:2019,g:["Thriller","Drama","Comedy"],k:"class family deception wealth twist",r:8.5},
+{t:"3 Idiots",y:2009,g:["Comedy","Drama"],k:"college friendship education pressure engineering",r:8.4},
+{t:"Dangal",y:2016,g:["Drama","Sports","Biography"],k:"wrestling father daughters dream discipline",r:8.3},
+{t:"Lagaan",y:2001,g:["Drama","Sports","Musical"],k:"cricket village taxes colonial underdog",r:8.1},
+{t:"Get Out",y:2017,g:["Horror","Thriller"],k:"race secret suspicion family fear",r:7.7},
+{t:"A Quiet Place",y:2018,g:["Horror","Thriller","Sci-Fi"],k:"silence monsters family survival fear",r:7.5},
+{t:"Spirited Away",y:2001,g:["Animation","Fantasy","Adventure"],k:"spirits bathhouse girl magic journey",r:8.6},
+{t:"LOTR: Fellowship of the Ring",y:2001,g:["Fantasy","Adventure","Action"],k:"ring quest fellowship dark lord journey",r:8.8},
+{t:"Jurassic Park",y:1993,g:["Adventure","Sci-Fi","Thriller"],k:"dinosaurs park survival science island",r:8.2},
+{t:"Zindagi Na Milegi Dobara",y:2011,g:["Comedy","Drama","Adventure"],k:"friends roadtrip fear bachelor journey",r:8.2}];
+const $=s=>document.querySelector(s),esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+/* ---- TF-IDF + cosine similarity ---- */
+const docs=M.map(m=>[...m.g.flatMap(x=>[x.toLowerCase(),x.toLowerCase()]),...m.k.split(" ")]),df={};
+docs.forEach(d=>new Set(d).forEach(w=>df[w]=(df[w]||0)+1));
+const vec=docs.map(d=>{const v={};d.forEach(w=>v[w]=(v[w]||0)+1);for(const w in v)v[w]*=Math.log(M.length/df[w])+1;return v});
+const nrm=v=>Math.sqrt(Object.values(v).reduce((a,b)=>a+b*b,0));
+const cos=(a,b)=>{let s=0;for(const w in a)if(b[w])s+=a[w]*b[w];return s/((nrm(a)*nrm(b))||1)};
+/* ---- reviews storage ---- */
+let R={};try{R=JSON.parse(localStorage.getItem("cm_r")||"{}")}catch(e){}
+const save=()=>{try{localStorage.setItem("cm_r",JSON.stringify(R))}catch(e){}};
+const avg=m=>{const a=R[m.t]||[];return(m.r/2*5+a.reduce((s,x)=>s+x.st,0))/(5+a.length)};
+/* ---- sentiment lexicon ---- */
+const L={good:2,great:3,amazing:3,awesome:3,excellent:3,brilliant:3,love:3,loved:3,enjoyed:2,fun:2,masterpiece:4,beautiful:2,stunning:3,perfect:3,best:3,wonderful:3,fantastic:3,touching:2,gripping:3,thrilling:2,entertaining:2,recommend:2,favorite:2,superb:3,hilarious:2,smart:2,engaging:2,memorable:2,nice:1,solid:1,
+bad:-2,boring:-3,worst:-4,terrible:-3,awful:-3,poor:-2,waste:-3,dull:-2,slow:-1,weak:-2,hate:-3,hated:-3,disappointing:-3,predictable:-2,confusing:-1,mess:-3,cringe:-2,annoying:-2,forgettable:-2,overrated:-2,lame:-2,stupid:-2,horrible:-3,unwatchable:-4};
+const NEG=new Set(["not","no","never","isnt","wasnt","dont","didnt","hardly","without","cant"]),INT={very:1.5,really:1.5,extremely:2,so:1.3,absolutely:1.8,totally:1.5};
+function sent(t){const w=t.toLowerCase().replace(/'/g,"").replace(/[^a-z ]/g," ").split(/\s+/).filter(Boolean);let s=0,hits=[];
+ w.forEach((x,i)=>{let v=L[x];if(v===undefined)return;const p=w[i-1],q=w[i-2];if(INT[p])v*=INT[p];if(NEG.has(p)||NEG.has(q))v*=-0.8;s+=v;hits.push([x,Math.round(v*10)/10])});
+ const c=s/Math.sqrt(s*s+10),label=c>0.15?"Positive":c<-0.15?"Negative":"Neutral";
+ return{c,label,st:Math.max(1,Math.min(5,Math.round(3+c*2.5))),hits}}
+const pills=h=>h.map(([w,v])=>`<span class="pill ${v>0?"pos":"neg"}">${esc(w)} ${v>0?"+":""}${v}</span>`).join("");
+/* ---- Recommend tab ---- */
+const S=new Set();
+M.forEach((m,i)=>{const b=document.createElement("button");b.textContent=m.t;b.onclick=()=>{S.has(i)?S.delete(i):S.add(i);b.classList.toggle("on");rec()};$("#chips").append(b)});
+[...new Set(M.flatMap(m=>m.g))].sort().forEach(g=>$("#g").insertAdjacentHTML("beforeend",`<option>${g}</option>`));
+function rec(){const out=$("#out");$("#wv").textContent=$("#w").value;
+ if(!S.size){out.innerHTML='<p class="mu">Pick one or more movies above.</p>';return}
+ const pr={};S.forEach(i=>{for(const w in vec[i])pr[w]=(pr[w]||0)+vec[i][w]/S.size});
+ const wt=$("#w").value/100,g=$("#g").value;
+ const rows=M.map((m,i)=>({m,i,c:cos(pr,vec[i])})).filter(o=>!S.has(o.i)&&(!g||o.m.g.includes(g)))
+  .map(o=>({...o,s:(1-wt)*o.c+wt*avg(o.m)/5})).sort((a,b)=>b.s-a.s).slice(0,6);
+ out.innerHTML=rows.length?rows.map(o=>{const why=Object.keys(vec[o.i]).filter(w=>pr[w]).sort((a,b)=>pr[b]*vec[o.i][b]-pr[a]*vec[o.i][a]).slice(0,3);const n=(R[o.m.t]||[]).length;
+  return`<div class="card" style="margin:0"><h3>${esc(o.m.t)} <span class="mu" style="font-weight:400">(${o.m.y})</span></h3>
+  <div>${o.m.g.map(x=>`<span class="pill">${x}</span>`).join("")}</div>
+  <div class="bar"><i style="width:${Math.round(o.c*100)}%"></i></div>
+  <div style="font-size:14px"><b>${Math.round(o.c*100)}%</b> match &middot; ⭐ ${avg(o.m).toFixed(1)}/5${n?` (${n} user review${n>1?"s":""})`:""}</div>
+  <div class="mu" style="font-size:13px">Why: ${why.length?why.join(", "):"similar overall profile"}</div></div>`}).join(""):'<p class="mu">No movies match this genre filter.</p>'}
+$("#w").oninput=$("#g").onchange=rec;rec();
+/* ---- Reviews tab ---- */
+M.forEach(m=>$("#rm").insertAdjacentHTML("beforeend",`<option>${esc(m.t)}</option>`));
+function live(){const t=$("#rt").value.trim();if(!t){$("#live").textContent="Sentiment preview appears as you type.";return}
+ const r=sent(t);$("#rs").value=r.st;$("#live").innerHTML=`Detected: <b class="${r.c>0.15?"pos":r.c<-0.15?"neg":""}">${r.label}</b> (score ${r.c.toFixed(2)}) &middot; suggested ${r.st}★<br>${pills(r.hits)}`}
+function showList(){const m=M.find(x=>x.t==$("#rm").value),a=R[m.t]||[];
+ $("#sum").innerHTML=`<h3>${esc(m.t)}</h3>Rating: <b>⭐ ${avg(m).toFixed(1)}/5</b> <span class="mu">(critic base ${m.r}/10 + ${a.length} user review${a.length==1?"":"s"})</span>`;
+ $("#list").innerHTML=a.length?a.slice().reverse().map(x=>`<div class="card"><b>${esc(x.n||"Anonymous")}</b> &middot; ${"★".repeat(x.st)}${"☆".repeat(5-x.st)}
+  <span class="pill ${x.c>0.15?"pos":x.c<-0.15?"neg":""}">${x.l} ${x.c.toFixed(2)}</span><p style="margin:6px 0">${esc(x.tx)}</p></div>`).join(""):'<p class="mu">No reviews yet for this movie. Be the first!</p>'}
+$("#rt").oninput=live;$("#rm").onchange=showList;
+$("#post").onclick=()=>{const t=$("#rt").value.trim();if(!t){$("#live").textContent="Please write a review first.";return}
+ const r=sent(t),k=$("#rm").value;(R[k]=R[k]||[]).push({n:$("#rn").value.trim(),tx:t,st:+$("#rs").value,c:r.c,l:r.label});save();$("#rt").value="";live();showList();rec()};
+$("#clr").onclick=()=>{if(confirm("Delete all saved reviews?")){R={};save();showList();rec()}};
+showList();
+/* ---- tabs ---- */
+[0,1,2].forEach(i=>$("#t"+i).onclick=()=>[0,1,2].forEach(j=>{$("#p"+j).classList.toggle("hide",i!=j);$("#t"+j).classList.toggle("on",i==j)}));
+</script></body></html>
